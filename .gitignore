@@ -1,0 +1,37 @@
+# Binarios compilados
+lsex
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Archivos de test
+*.test
+
+# Archivos de coverage
+*.out
+*.prof
+
+# Archivos de IDE/Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS específicos
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Archivos de configuración locales
+.lsex.ini
+
+# Archivos temporales
+*.tmp
+*.log
