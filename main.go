@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
 	"os"
@@ -100,6 +101,8 @@ type Navigator struct {
 	showAll       bool
 	longList      bool
 	selectedIndex int
+	selectedPaths map[string]bool
+	statusMessage string
 	viewportTop   int
 	viewportSize  int
 }
@@ -113,6 +116,7 @@ func NewNavigator(startDir string, config *Config, showAll bool, longList bool) 
 		showAll:       showAll,
 		longList:      longList,
 		selectedIndex: 0,
+		selectedPaths: make(map[string]bool),
 		viewportTop:   0,
 		viewportSize:  20, // Default viewport size
 	}
@@ -178,6 +182,8 @@ func (n *Navigator) changeDirectory(newDir string) {
 		n.history = append(n.history, n.currentDir)
 		n.currentDir = newDir
 		n.selectedIndex = 0
+		n.selectedPaths = make(map[string]bool)
+		n.statusMessage = ""
 		n.viewportTop = 0
 	}
 }
@@ -194,6 +200,8 @@ func (n *Navigator) goBack() {
 		// Navigate to it without adding current to history
 		n.currentDir = previousDir
 		n.selectedIndex = 0
+		n.selectedPaths = make(map[string]bool)
+		n.statusMessage = ""
 		n.viewportTop = 0
 	}
 }
@@ -389,8 +397,16 @@ func (n *Navigator) displayEntries(entries []FileEntry) {
 				}
 			}
 
-			fmt.Printf("%s%2d) %s%-20s %10d %s %s%s",
-				indicator, i+1, prefix, mode, size, modTime, coloredName,
+			selectionMarker := "[ ]"
+			if n.selectedPaths[entry.Path] {
+				selectionMarker = "[x]"
+			}
+			if entry.Name == ".." {
+				selectionMarker = "   "
+			}
+
+			fmt.Printf("%s%s %2d) %s%-20s %10d %s %s%s",
+				indicator, selectionMarker, i+1, prefix, mode, size, modTime, coloredName,
 				func() string {
 					if entry.Info.IsDir() {
 						return "/"
@@ -430,8 +446,16 @@ func (n *Navigator) displayEntries(entries []FileEntry) {
 				}
 			}
 
-			fmt.Printf("%s%2d) %s%s%s",
-				indicator, i+1, prefix, coloredName,
+			selectionMarker := "[ ]"
+			if n.selectedPaths[entry.Path] {
+				selectionMarker = "[x]"
+			}
+			if entry.Name == ".." {
+				selectionMarker = "   "
+			}
+
+			fmt.Printf("%s%s %2d) %s%s%s",
+				indicator, selectionMarker, i+1, prefix, coloredName,
 				func() string {
 					if entry.Info.IsDir() {
 						return "/"
@@ -475,10 +499,12 @@ func (n *Navigator) showHelp() {
 	fmt.Println("🔧 Comandos disponibles:")
 	fmt.Println("  ↑/↓       - Navegar arriba/abajo (con scroll automático)")
 	fmt.Println("  Enter     - Entrar a directorio o mostrar archivo")
+	fmt.Println("  Espacio   - Seleccionar o deseleccionar archivo/directorio")
 	fmt.Println("  <número>  - Navegar a directorio o mostrar archivo")
 	fmt.Println("  ⬆️ '..'    - Selecciona '..' para ir al directorio padre")
 	fmt.Println("  ESC       - Volver atrás (historial como navegador web)")
 	fmt.Println("  Backspace - Directorio padre")
+	fmt.Println("  d         - Borrar selección o elemento actual (con confirmación)")
 	fmt.Println("  ~         - Directorio home")
 	fmt.Println("  /         - Directorio raíz")
 	fmt.Println("  pwd       - Mostrar directorio actual")
@@ -594,6 +620,10 @@ func readKey() (string, error) {
 		return "ctrl+c", nil
 	case "q":
 		return "quit", nil
+	case " ":
+		return "toggle_select", nil
+	case "d":
+		return "delete", nil
 	case "h":
 		return "help", nil
 	case "H":
@@ -617,6 +647,99 @@ func readKey() (string, error) {
 	}
 }
 
+func (n *Navigator) toggleSelection(entry FileEntry) {
+	if entry.Name == ".." {
+		n.statusMessage = "No se puede seleccionar '..'"
+		return
+	}
+
+	if n.selectedPaths[entry.Path] {
+		delete(n.selectedPaths, entry.Path)
+		n.statusMessage = fmt.Sprintf("Deseleccionado: %s", entry.Name)
+		return
+	}
+
+	n.selectedPaths[entry.Path] = true
+	n.statusMessage = fmt.Sprintf("Seleccionado: %s", entry.Name)
+}
+
+func (n *Navigator) selectedCount() int {
+	return len(n.selectedPaths)
+}
+
+func (n *Navigator) getDeletionTargets(entries []FileEntry) []FileEntry {
+	if len(n.selectedPaths) == 0 {
+		if len(entries) == 0 || n.selectedIndex < 0 || n.selectedIndex >= len(entries) {
+			return nil
+		}
+		entry := entries[n.selectedIndex]
+		if entry.Name == ".." {
+			return nil
+		}
+		return []FileEntry{entry}
+	}
+
+	targets := make([]FileEntry, 0, len(n.selectedPaths))
+	for _, entry := range entries {
+		if entry.Name == ".." {
+			continue
+		}
+		if n.selectedPaths[entry.Path] {
+			targets = append(targets, entry)
+		}
+	}
+	return targets
+}
+
+func (n *Navigator) confirmDeletion(targets []FileEntry) bool {
+	fmt.Print("\033[2J\033[H")
+	if len(targets) == 1 {
+		fmt.Printf("Confirmar borrado de '%s'?\n", targets[0].Name)
+	} else {
+		fmt.Printf("Confirmar borrado de %d elementos?\n", len(targets))
+		for _, target := range targets {
+			fmt.Printf("  - %s\n", target.Name)
+		}
+	}
+	fmt.Print("Escribe 's' para confirmar: ")
+
+	reader := bufio.NewReader(os.Stdin)
+	answer, err := reader.ReadString('\n')
+	if err != nil {
+		return false
+	}
+
+	answer = strings.TrimSpace(strings.ToLower(answer))
+	return answer == "s" || answer == "si" || answer == "sí" || answer == "y" || answer == "yes"
+}
+
+func (n *Navigator) deleteEntries(entries []FileEntry) {
+	targets := n.getDeletionTargets(entries)
+	if len(targets) == 0 {
+		n.statusMessage = "No hay elementos válidos para borrar"
+		return
+	}
+
+	if !n.confirmDeletion(targets) {
+		n.statusMessage = "Borrado cancelado"
+		return
+	}
+
+	for _, target := range targets {
+		if err := os.RemoveAll(target.Path); err != nil {
+			n.statusMessage = fmt.Sprintf("Error borrando %s: %v", target.Name, err)
+			return
+		}
+	}
+
+	n.selectedPaths = make(map[string]bool)
+	if len(targets) == 1 {
+		n.statusMessage = fmt.Sprintf("Borrado: %s", targets[0].Name)
+	} else {
+		n.statusMessage = fmt.Sprintf("Borrados %d elementos", len(targets))
+	}
+}
+
 func (n *Navigator) navigate() error {
 	for {
 		entries, err := n.getEntries()
@@ -628,7 +751,7 @@ func (n *Navigator) navigate() error {
 		n.displayEntries(entries)
 
 		// Show status line
-		fmt.Printf("\n🎮 Use ↑/↓ para navegar, Enter para seleccionar, ESC para volver, 'h' para ayuda, 'q' para salir")
+		fmt.Printf("\n🎮 Use ↑/↓ para navegar, Espacio para marcar, Enter para abrir, 'd' para borrar, ESC para volver, 'h' para ayuda, 'q' para salir")
 		if len(entries) > 0 {
 			selected := entries[n.selectedIndex]
 			fmt.Printf("\n📍 Seleccionado: %s", selected.Name)
@@ -639,6 +762,12 @@ func (n *Navigator) navigate() error {
 			} else {
 				fmt.Printf(" (%d bytes)", selected.Info.Size())
 			}
+		}
+		if n.selectedCount() > 0 {
+			fmt.Printf("\n✅ Seleccionados: %d", n.selectedCount())
+		}
+		if n.statusMessage != "" {
+			fmt.Printf("\nℹ️  %s", n.statusMessage)
 		}
 
 		// Show back navigation info if history exists
@@ -675,6 +804,10 @@ func (n *Navigator) navigate() error {
 			if len(entries) > 0 && n.selectedIndex < len(entries)-1 {
 				n.selectedIndex++
 			}
+		case "toggle_select":
+			if len(entries) > 0 {
+				n.toggleSelection(entries[n.selectedIndex])
+			}
 		case "enter":
 			if len(entries) > 0 {
 				selected := entries[n.selectedIndex]
@@ -687,6 +820,8 @@ func (n *Navigator) navigate() error {
 					n.showFileInfo(selected)
 				}
 			}
+		case "delete":
+			n.deleteEntries(entries)
 		case "backspace":
 			parent := filepath.Dir(n.currentDir)
 			if parent != n.currentDir {
@@ -704,6 +839,7 @@ func (n *Navigator) navigate() error {
 			n.longList = !n.longList
 		case "toggle_hidden":
 			n.showAll = !n.showAll
+			n.selectedPaths = make(map[string]bool)
 			n.selectedIndex = 0 // Reset selection as entries may change
 		case "refresh":
 			// Just continue to refresh
@@ -784,7 +920,7 @@ func main() {
 	// Interactive mode
 	if *interactive {
 		fmt.Println("🚀 Modo Interactivo de lsex")
-		fmt.Println("Usa las teclas ↑/↓ o números para navegar, Enter para seleccionar, 'h' para ayuda, 'q' para salir")
+		fmt.Println("Usa ↑/↓ o números para navegar, Espacio para marcar, Enter para abrir, 'd' para borrar, 'h' para ayuda, 'q' para salir")
 
 		navigator := NewNavigator(dir, conf, *showAll, *longList)
 		if err := navigator.navigate(); err != nil {

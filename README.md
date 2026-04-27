@@ -70,7 +70,9 @@ lsex -i
 |-------|--------|
 | `↑/↓` o `j/k` | Navegar arriba/abajo |
 | `Enter` | Entrar a directorio o ver archivo |
+| `Espacio` | Seleccionar o deseleccionar archivo/directorio |
 | `1-9` | Selección directa por número |
+| `d` | Borrar la selección o el elemento actual, con confirmación |
 | `ESC` | Volver atrás (historial) |
 | `Backspace` | Directorio padre |
 | `~` | Ir al directorio home |
@@ -193,4 +195,3 @@ Este proyecto está bajo la Licencia MIT. Ver el archivo [LICENSE](LICENSE) para
 
 - Inspirado en herramientas como `ls`, `exa`, `lsd`, y `ranger`
 - Gracias a la comunidad de Go por las excelentes librerías
-

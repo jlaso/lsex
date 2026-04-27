@@ -10,6 +10,8 @@
 2. **Controles disponibles:**
    - **↑/↓**: Navegar por los elementos de la lista
    - **Enter**: Seleccionar el elemento resaltado
+   - **Espacio**: Seleccionar o deseleccionar el elemento resaltado
+   - **d**: Borrar los elementos seleccionados o el elemento actual, siempre con confirmación
    - **Backspace**: Ir al directorio padre
    - **h**: Mostrar ayuda completa
    - **l**: Alternar vista larga/simple

@@ -48,6 +48,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 ## [Unreleased]
 
+### Añadido
+- Selección múltiple en modo interactivo con `Espacio`
+- Borrado con `d` de la selección actual o del elemento bajo el cursor
+- Confirmación obligatoria antes de borrar archivos o directorios
+
 ### Planificado
 - 🔍 Búsqueda integrada de archivos
 - 📊 Más opciones de ordenamiento
